@@ -195,7 +195,7 @@
 
 <div class="sheet">
   <div class="school">Stoney Point High School<br>Daily Check-In</div>
-  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v18-birthday</div>
+  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v19-ivdays</div>
 
   <div class="state active" id="loadingState">
     <div class="spinner"></div>
@@ -559,7 +559,7 @@ function renderMyProgress(box, d){
   // v16: after-school intervention notice (students on the Intervention list)
   var iv = d.intervention;
   if(iv && iv.on !== false && (iv.on || !iv.extended)) h += '<div class="pg-iv"><div class="pg-iv-t">&#9888;&#65039; After-School Intervention</div>' +
-    '<div>' + (iv.today ? '<b>Today is an intervention day. You are required to stay after school.</b>' : 'You are required to stay after school on <b>' + pEsc(iv.days) + '</b>.') + '</div>' +
+    '<div>' + (iv.today ? '<b>Today is an intervention day. You are required to stay after school today &mdash; every Tuesday, Wednesday, and Thursday.</b>' : 'You are required to stay after school <b>every ' + pEsc(iv.days) + '</b>.') + '</div>' +
     (iv.blocks && iv.blocks.length ? '<div class="pg-iv-b">' + iv.blocks.map(pEsc).join('<br>') + '</div>' : '') +
     '<div class="pg-iv-s">Intervention days: ' + pEsc(iv.days) + '. Questions? See your counselor.</div></div>';
   // v17: Extended Intervention (Thursdays 3:00 - 5:00)
