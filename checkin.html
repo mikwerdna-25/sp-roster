@@ -195,7 +195,7 @@
 
 <div class="sheet">
   <div class="school">Stoney Point High School<br>Daily Check-In</div>
-  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v19-ivdays</div>
+  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v19b-fastpoints</div>
 
   <div class="state active" id="loadingState">
     <div class="spinner"></div>
@@ -278,10 +278,14 @@
     if(u.indexOf('script.google.com/macros/') === -1 && u.indexOf('/exec?') === -1) return realFetch ? realFetch(url, opts) : Promise.reject(new Error('offline'));
     const params = {}; new URL(u, location.href).searchParams.forEach(function(v, k){ params[k] = v; });
     if(!realFetch) return viaScriptRun(params);
-    return realFetch(url, opts).then(function(r){
+    // v19b: some school devices/networks never answer the web request (it just hangs) - after a few seconds, use the backup way
+    const wait = params.mode === 'submit' ? 20000 : 8000;
+    const web = realFetch(url, opts).then(function(r){
       if(!r.ok) throw new Error('HTTP ' + r.status);
       return r.text().then(function(txt){ JSON.parse(txt); return { ok: true, status: 200, text: function(){ return Promise.resolve(txt); }, json: function(){ return Promise.resolve(JSON.parse(txt)); } }; });
-    }).catch(function(){ return viaScriptRun(params); });
+    });
+    const timer = new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('slow')); }, wait); });
+    return Promise.race([web, timer]).catch(function(){ return viaScriptRun(params); });
   };
 })();
 
@@ -537,15 +541,31 @@ function pStatus(v, d){
   if(v >= d.probationBelow) return { label: 'Good standing', color: P_WARN, mark: '•' };
   return { label: 'Probation', color: P_CRIT, mark: '!' };
 }
-function loadMyProgress(first, last){
+// v19b: points first (fast), the graduation goal second; never stuck on "Loading" - after 30 s it offers Try again
+function pTimeout(p, ms){ return Promise.race([p, new Promise(function(res, rej){ setTimeout(function(){ rej(new Error('timeout')); }, ms); })]); }
+function loadMyProgress(first, last, tries){
+  tries = tries || 0;
   var box = document.getElementById('progressBox');
   box.style.display = 'block';
   box.innerHTML = '<div class="pg-loading">Loading your points...</div>';
-  var params = new URLSearchParams({ mode:'myprogress', first:first, last:last, _:Date.now() });
-  fetch(ROSTER_ENDPOINT_URL + '?' + params.toString(), { cache:'no-store' }).then(function(r){ return r.json(); }).then(function(d){
+  var slow = setTimeout(function(){ var l = box.querySelector('.pg-loading'); if(l) l.textContent = 'Still loading your points — the school network is busy...'; }, 8000);
+  var params = new URLSearchParams({ mode:'myprogress', lite:'yes', first:first, last:last, _:Date.now() });
+  pTimeout(fetch(ROSTER_ENDPOINT_URL + '?' + params.toString(), { cache:'no-store' }).then(function(r){ return r.json(); }), 30000).then(function(d){
+    clearTimeout(slow);
     if(!d || !d.success){ box.innerHTML = '<div class="pg-loading">' + pEsc((d && d.error) || 'Points are not available right now.') + '</div>'; return; }
     renderMyProgress(box, d);
-  }).catch(function(){ box.innerHTML = '<div class="pg-loading">Could not load your points right now.</div>'; });
+    if(d.gradLater){
+      var gp = new URLSearchParams({ mode:'mygradgoal', first:first, last:last, _:Date.now() });
+      pTimeout(fetch(ROSTER_ENDPOINT_URL + '?' + gp.toString(), { cache:'no-store' }).then(function(r){ return r.json(); }), 30000).then(function(g){
+        if(g && g.success && g.grad){ d.grad = g.grad; d.gradLater = false; renderMyProgress(box, d); }
+      }).catch(function(){});
+    }
+  }).catch(function(){
+    clearTimeout(slow);
+    if(tries < 1) return loadMyProgress(first, last, tries + 1);   // one automatic retry
+    box.innerHTML = '<div class="pg-loading">Your points are taking too long to load. You are checked in.<br><button type="button" class="pg-retry" style="margin-top:8px;padding:8px 16px;border-radius:8px;border:1px solid #1c2b4a;background:#fff;font-weight:700;">Try again</button></div>';
+    box.querySelector('.pg-retry').onclick = function(){ loadMyProgress(first, last, 0); };
+  });
 }
 function renderMyProgress(box, d){
   var totals = d.weekTotals || [], cur = d.currentWeek || 0;
@@ -571,6 +591,7 @@ function renderMyProgress(box, d){
   h += '<div class="pg-title">Your points</div>';
   // v142/v15: graduation goal - by the student's own graduation year (class of 2027 or earlier: June 2027)
   var g = d.grad;
+  if(d.gradLater) h += '<div class="pg-loading">Loading your graduation goal...</div>';   // v19b
   if(g && g.noTranscript) h += '<div class="pg-week pg-grad"><div class="pg-row"><b>Graduate by ' + pEsc(g.label) + '</b></div><div class="pg-sub">Your transcript isn\u2019t in the system yet \u2014 see your counselor to find out how many points you need.</div></div>';
   else if(g){
     h += '<div class="pg-week pg-grad"><div class="pg-row"><b>Graduate by ' + pEsc(g.label) + '</b><span><b>' + pFmt(g.pointsNeeded) + '</b> pts to go</span></div>' +
