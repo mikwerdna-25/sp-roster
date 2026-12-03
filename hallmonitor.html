@@ -207,7 +207,7 @@
         <div id="tab-log" style="display:none;"></div>
       </div>
     </div>
-    <div class="small muted" style="margin-top:12px;">Student locations come from their MiSiS class schedule (points sheet), today's check-ins and hall passes. Updates every 20 seconds. <a href="#" id="signOut">Sign out</a> <span style="float:right;">hallmonitor v22</span></div>
+    <div class="small muted" style="margin-top:12px;">Student locations come from their MiSiS class schedule (points sheet), today's check-ins and hall passes. Updates every 30 seconds (paused while this tab is hidden). <a href="#" id="signOut">Sign out</a> <span style="float:right;">hallmonitor v23</span></div>
   </div>
 </div></div>
 
@@ -337,7 +337,7 @@ function signIn(code){
     document.getElementById('loginState').classList.remove('active'); document.getElementById('boardState').classList.add('active');
     if(D.staff.rooms.length){ mineOnly = false; const t = document.getElementById('mineToggle'); t.style.display = ''; t.textContent = 'My room only (' + D.staff.rooms.map(roomName).join(', ') + ')'; }
     renderAll();
-    clearInterval(pollT); pollT = setInterval(refresh, 20000);
+    clearInterval(pollT); pollT = setInterval(refresh, 30000);   // v23: every 30 s, and not while the tab is hidden
   }).catch(function(){ document.getElementById('loginErr').textContent = 'Could not reach the server.'; });
 }
 function accept(d){
@@ -349,6 +349,7 @@ function accept(d){
 }
 function refresh(){
   if(!myCode) return;
+  if(document.hidden) return;   // v23: a hall monitor left open in a background tab doesn't keep asking the server
   document.getElementById('syncNote').textContent = 'updating…';
   apiGet({ mode:'hpboard', code: myCode }).then(function(d){
     if(!d.success){ document.getElementById('syncNote').textContent = d.error || 'not updated'; return; }
@@ -359,6 +360,7 @@ function refresh(){
   }).catch(function(){ document.getElementById('syncNote').textContent = 'offline - retrying'; });
 }
 if(myCode && !IN_APP) signIn(myCode);
+document.addEventListener('visibilitychange', function(){ if(!document.hidden && myCode && D) refresh(); });   // v23: back to the tab -> update now
 
 // ---- every second: clock, timers, needle ----
 setInterval(function(){
