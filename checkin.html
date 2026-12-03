@@ -112,6 +112,16 @@
   .pg{ text-align:left; margin:14px 0 6px; border-top:1px solid var(--rule); padding-top:12px; }
   .pg-loading{ font-size:0.82rem; color:var(--muted); text-align:center; padding:8px 0; }
   .pg-grad{ border-left:4px solid #1c2b4a; }
+  /* v20: Wild Cash */
+  .wc-box{ margin:12px 0; padding:12px 14px; border-radius:10px; background:#fff; border:2px solid #CB292F; text-align:left; }
+  .wc-box .wc-h{ font-weight:800; color:#CB292F; font-size:0.78rem; letter-spacing:0.08em; text-transform:uppercase; }
+  .wc-box .wc-big{ font-size:1.5rem; font-weight:900; color:#111; margin:2px 0; }
+  .wc-box .wc-s{ font-size:0.85rem; color:#333; }
+  .wc-dots{ display:flex; gap:6px; margin:8px 0 4px; }
+  .wc-dots span{ flex:1; height:10px; border-radius:5px; background:#eee; }
+  .wc-dots span.on{ background:#CB292F; }
+  .wc-earned{ background:#CB292F; border-color:#CB292F; color:#fff; }
+  .wc-earned .wc-h, .wc-earned .wc-big, .wc-earned .wc-s{ color:#fff; }
   .pg-iv{ background:#fff4e5; border:2px solid #e07b00; border-radius:12px; padding:12px 14px; margin:0 0 12px; color:#4a2a00; text-align:left; font-size:0.95rem; line-height:1.4; }
   .pg-iv-t{ font-weight:800; font-size:1.05rem; color:#b35900; margin-bottom:4px; } .pg-iv-b{ margin-top:6px; font-weight:700; } .pg-iv-s{ margin-top:6px; font-size:0.8rem; opacity:0.8; }
   .pg-bd{ background:linear-gradient(135deg, #ffe3ec, #fff6d6 55%, #e3f2ff); border:2px solid #e34b7a; border-radius:14px; padding:14px; margin:0 0 12px; text-align:center; color:#4a1630; animation:pgBdIn .6s ease-out; }
@@ -195,7 +205,7 @@
 
 <div class="sheet">
   <div class="school">Stoney Point High School<br>Daily Check-In</div>
-  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v19b-fastpoints</div>
+  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v20-wildcash</div>
 
   <div class="state active" id="loadingState">
     <div class="spinner"></div>
@@ -248,7 +258,7 @@
       <div id="streakNote" style="font-size:0.85rem; color:var(--ink); margin-top:4px;"></div>
     </div>
     <div id="progressBox" class="pg" style="display:none;"></div>
-    <div style="font-size:0.72rem; color:var(--muted); margin:8px 0 4px;">WildCash coming soon!</div>
+    <div id="wcBox" class="wc-box" style="display:none;"></div>
   </div>
 
   <div class="state" id="errorState">
@@ -479,6 +489,7 @@ document.getElementById('confirmBtn').onclick = function(){
     } else {
       document.getElementById('streakBadge').style.display = 'none';
     }
+    renderWildCash(data && data.wildCash);
     showState('successState');
     loadMyProgress(identity.first, identity.last);
   }).catch(function(err){
@@ -531,6 +542,27 @@ function startWith(urlFirst, urlLast){
   }
 }
 
+
+// v20: Wild Cash - 5 school days in a row = 100, +5 for each of those days checked in before 9:20
+function renderWildCash(w){
+  var box = document.getElementById('wcBox');
+  if(!box) return;
+  if(!w){ box.style.display = 'none'; return; }
+  var bank = typeof w.balance === 'number' ? '<div class="wc-s">Your Wild Cash bank: <b>' + w.balance + '</b></div>' : '';
+  box.className = 'wc-box';
+  if(w.startsOn){
+    box.innerHTML = '<div class="wc-h">Wild Cash</div><div class="wc-s"><b>Starts Monday, December 7!</b> Check in 5 school days in a row = <b>100 Wild Cash</b>, plus <b>5 more</b> for each of those days you check in before 9:20.</div>';
+  } else if(w.earned){
+    box.className = 'wc-box wc-earned';
+    box.innerHTML = '<div class="wc-h">Wild Cash</div><div class="wc-big">+' + w.earned + ' Wild Cash!</div><div class="wc-s">5 days in a row' + (w.onTimeDays ? ' &middot; ' + w.onTimeDays + ' on time (+' + (w.onTimeDays * 5) + ')' : '') + '. Keep it going for the next 100.</div>' + bank;
+  } else {
+    var day = (w.streak || 0) % 5, dots = '';
+    for(var i = 0; i < 5; i++) dots += '<span' + (i < day ? ' class="on"' : '') + '></span>';
+    box.innerHTML = '<div class="wc-h">Wild Cash</div><div class="wc-s"><b>Day ' + day + ' of 5</b> &mdash; ' + (5 - day) + ' more school day' + (5 - day === 1 ? '' : 's') + ' in a row for <b>100 Wild Cash</b>' +
+      (w.onTimeToday === true ? ' &middot; on time today (+5)' : w.onTimeToday === false ? ' &middot; check in before 9:20 for +5' : '') + '</div><div class="wc-dots">' + dots + '</div>' + bank;
+  }
+  box.style.display = 'block';
+}
 // ===================== My progress on the success screen (v11) =====================
 function pEsc(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function pFmt(v){ return v === null || v === undefined ? '–' : String(Math.round(v * 100) / 100); }
@@ -557,7 +589,8 @@ function loadMyProgress(first, last, tries){
     if(d.gradLater){
       var gp = new URLSearchParams({ mode:'mygradgoal', first:first, last:last, _:Date.now() });
       pTimeout(fetch(ROSTER_ENDPOINT_URL + '?' + gp.toString(), { cache:'no-store' }).then(function(r){ return r.json(); }), 30000).then(function(g){
-        if(g && g.success && g.grad){ d.grad = g.grad; d.gradLater = false; renderMyProgress(box, d); }
+        if(g && g.success){ if(g.grad){ d.grad = g.grad; } d.gradLater = false; renderMyProgress(box, d);
+          var wb = document.getElementById('wcBox'); if(g.wildCash && wb && wb.style.display === 'none') renderWildCash(g.wildCash); }
       }).catch(function(){});
     }
   }).catch(function(){
