@@ -723,6 +723,7 @@
   #ftState .ft-pick #ftGroups > .ft-g:first-child{ border-top:none; }
   @media (max-width:640px){ #ftState .ft-2, #ftState .ft-stu{ grid-template-columns:1fr; } }
 /* FT-PART-CSS-END */
+  .wk-table th.brk,.wk-table td.brk,.sn-t th.brk,.sn-t td.brk{background:#ececec !important;color:#999 !important;font-style:italic}   /* v208: break week */
 </style>
 </head>
 <body>
@@ -1141,6 +1142,7 @@ function renderStudentCard(el, d, pickEl){
     const v = d.weeks[w - 1];
     const live = w === d.currentWeek;
     const below = d.probationBelow || 20;
+    if((d.breakWeeks || []).indexOf(w) !== -1){ chips += '<div class="wk-chip chip-none" style="background:#ececec;color:#999;"><div class="wk-l">Wk ' + w + '</div><div class="wk-v">&ndash;</div><div class="wk-s">Break</div></div>'; continue; }
     const cls = v === null ? 'chip-none' : (v >= d.honorMin ? 'chip-hr' : (v >= below ? 'chip-ok' : 'chip-p'));
     chips += '<div class="wk-chip ' + cls + '"><div class="wk-l">Wk ' + w + (live ? '*' : '') + '</div><div class="wk-v">' + (v === null ? '&ndash;' : ptsFmt(v)) + '</div><div class="wk-s">' +
       (v === null ? '' : (v >= d.honorMin ? 'Honor Roll' : (v >= below ? 'Good standing' : 'Probation'))) + '</div></div>';
@@ -1187,7 +1189,7 @@ function renderStudentPage(d){
     btn.onclick = function(){ const c = d.classes[Number(btn.getAttribute('data-i'))]; openClass(c.tab, { first: c.rowFirst, last: c.rowLast }); };
   });
   showState('studentViewState');
-  renderStudentWeekly({ weekTotals: d.weeks, currentWeek: d.currentWeek, honorMin: d.honorMin, probationBelow: d.probationBelow,
+  renderStudentWeekly({ weekTotals: d.weeks, currentWeek: d.currentWeek, breakWeeks: d.breakWeeks, honorMin: d.honorMin, probationBelow: d.probationBelow,
     blockWeeks: d.blockWeeks || 5, blockMinPerWeek: d.blockMinPerWeek || 20, blockMin: d.blockMin, inProgress: cur, completed: done });
   loadAttendance('tvAttendance', myCode, st);   // v28
 }
@@ -1233,6 +1235,7 @@ function renderStudentWeekly(d){
   const totals = d.weekTotals || [];
   if(!totals.length){ box.innerHTML = ''; return; }
   const honor = d.honorMin || 30, prob = d.probationBelow || 20;
+  const brk = function(i){ return (d.breakWeeks || []).indexOf(i + 1) !== -1; };   // v208: break week (e.g. Thanksgiving) - greyed out
   let lastData = 0; totals.forEach(function(v, i){ if(v !== null) lastData = i + 1; });
   const n = Math.max(1, Math.min(totals.length, Math.max(d.currentWeek || 0, lastData)));
   const classes = (d.inProgress || []).concat(d.completed || []);
@@ -1254,7 +1257,9 @@ function renderStudentWeekly(d){
     const v = totals[i], st = wkStatus(v, { honorMin: honor, probationBelow: prob });
     const cx = padL + slot * i + slot / 2, x = cx - bw / 2;
     const live = (i + 1) === d.currentWeek;
-    if(v !== null && v > 0){
+    if(brk(i)) svg += '<rect x="' + (padL + slot * i + 1) + '" y="' + padT + '" width="' + (slot - 2) + '" height="' + plotH + '" fill="#ebebeb"/><text x="' + cx + '" y="' + (padT + plotH - 6) + '" text-anchor="middle" font-size="9" fill="#999">break</text>';
+    if(brk(i)){ /* grey band drawn above */ }
+    else if(v !== null && v > 0){
       const top = y(v), base = y(0), r = Math.min(4, bw / 2, base - top);
       svg += '<path d="M' + x + ',' + base + ' V' + (top + r) + ' Q' + x + ',' + top + ' ' + (x + r) + ',' + top + ' H' + (x + bw - r) + ' Q' + (x + bw) + ',' + top + ' ' + (x + bw) + ',' + (top + r) + ' V' + base + ' Z" fill="' + st.color + '"' + (live ? ' fill-opacity="0.45"' : '') + '/>';
     } else {
@@ -1282,16 +1287,16 @@ function renderStudentWeekly(d){
   // table: classes x weeks
   const cur = d.currentWeek || 0;
   let th = '<tr><th>Class</th>';
-  for(let i = 0; i < n; i++) th += '<th class="' + ((i + 1) === cur ? 'cur' : '') + '">Wk' + (i + 1) + '</th>';
+  for(let i = 0; i < n; i++) th += '<th class="' + ((i + 1) === cur ? 'cur' : '') + (brk(i) ? ' brk' : '') + '"' + (brk(i) ? ' title="Thanksgiving break - no points"' : '') + '>Wk' + (i + 1) + '</th>';
   th += '<th>Total</th></tr>';
   let tb = '';
   classes.forEach(function(c){
     tb += '<tr class="' + (c.completed ? 'done' : '') + '"><td title="' + hEsc(c.course) + (c.notInMisis ? ' - not on MiSiS schedule' : '') + '">' + (c.notInMisis ? '<b style="color:#a32b2b;">\u2691</b> ' : '<b>' + hEsc(c.period || '') + '</b> ') + hEsc(c.course) + '</td>';
-    for(let i = 0; i < n; i++) tb += '<td class="' + ((i + 1) === cur ? 'cur' : '') + '">' + wkFmt(c.weeks ? c.weeks[i] : null) + '</td>';
+    for(let i = 0; i < n; i++) tb += '<td class="' + ((i + 1) === cur ? 'cur' : '') + (brk(i) ? ' brk' : '') + '">' + (brk(i) ? '' : wkFmt(c.weeks ? c.weeks[i] : null)) + '</td>';
     tb += '<td>' + wkFmt(c.total) + (c.completed ? ' (' + hEsc(c.grade) + ')' : '') + '</td></tr>';
   });
   tb += '<tr class="sum"><td>All classes</td>';
-  for(let i = 0; i < n; i++){ const st = wkStatus(totals[i], { honorMin: honor, probationBelow: prob }); tb += '<td class="' + ((i + 1) === cur ? 'cur' : '') + '" title="' + st.label + '">' + wkFmt(totals[i]) + (totals[i] !== null ? ' <span style="color:' + st.color + ';">' + st.mark + '</span>' : '') + '</td>'; }
+  for(let i = 0; i < n; i++){ const st = wkStatus(totals[i], { honorMin: honor, probationBelow: prob }); if(brk(i)){ tb += '<td class="brk">break</td>'; continue; } tb += '<td class="' + ((i + 1) === cur ? 'cur' : '') + '" title="' + st.label + '">' + wkFmt(totals[i]) + (totals[i] !== null ? ' <span style="color:' + st.color + ';">' + st.mark + '</span>' : '') + '</td>'; }
   tb += '<td></td></tr>';
 
   box.innerHTML = '<div class="wk-wrap"><label style="margin-top:0;">Weekly points (all classes)</label>' +
@@ -1311,6 +1316,7 @@ function renderStudentWeekly(d){
     const v = totals[i], st = wkStatus(v, { honorMin: honor, probationBelow: prob });
     const parts = classes.filter(function(c){ return c.weeks && c.weeks[i] !== null && c.weeks[i] !== undefined; })
       .map(function(c){ return hEsc(c.course) + ': ' + wkFmt(c.weeks[i]); });
+    if(brk(i)){ tip.innerHTML = '<b>Week ' + (i + 1) + ':</b> Thanksgiving break &mdash; no school, no points. Points for that week were added to week ' + (i + 2) + '.'; box.querySelectorAll('.wk-hit').forEach(function(h){ h.classList.toggle('sel', Number(h.getAttribute('data-i')) === i); }); return; }
     tip.innerHTML = '<b>Week ' + (i + 1) + ((i + 1) === cur ? ' (in progress)' : '') + ':</b> ' + wkFmt(v) + ' pts &middot; ' + st.mark + ' ' + st.label +
       (parts.length ? '<div style="margin-top:3px;color:#7a7364;">' + parts.join(' &middot; ') + '</div>' : '');
     box.querySelectorAll('.wk-hit').forEach(function(h){ h.classList.toggle('sel', Number(h.getAttribute('data-i')) === i); });
@@ -1325,6 +1331,7 @@ function renderStudentWeekly(d){
 
 // ---- Open a class roster ----
 let currentWeekLabels = WEEK_LABELS;
+let breakWeekLabels = [];   // v208: e.g. ['F-Wk16'] (Thanksgiving break) - greyed out, can't take points
 
 function openClass(tab, highlightStudent){
   currentTab = tab;
@@ -1374,7 +1381,7 @@ function openPeriod(period){
     });
     renderRoster({
       title: 'Period ' + period + ' \u2014 all students (A\u2013Z)',
-      weekLabels: ok[0].d.weekLabels,
+      weekLabels: ok[0].d.weekLabels, breakWeekLabels: ok[0].d.breakWeekLabels,
       currentWeekLabel: ok[0].d.currentWeekLabel,
       students: merged
     });
@@ -1386,18 +1393,20 @@ function openPeriod(period){
 function renderRoster(data){
   document.getElementById('rosterTitle').textContent = data.title;
   currentWeekLabels = (data.weekLabels && data.weekLabels.length > 0) ? data.weekLabels : WEEK_LABELS;
+  breakWeekLabels = data.breakWeekLabels || [];
 
   const weekSelect = document.getElementById('weekSelect');
   weekSelect.innerHTML = '';
   const thisWeek = (data.currentWeekLabel && currentWeekLabels.indexOf(data.currentWeekLabel) !== -1) ? data.currentWeekLabel : null;
   currentWeekLabels.forEach(function(w){
     const opt = document.createElement('option');
-    opt.value = w; opt.textContent = w + (w === thisWeek ? ' (this week)' : '');
+    opt.value = w; opt.textContent = w + (w === thisWeek ? ' (this week)' : '') + (breakWeekLabels.indexOf(w) !== -1 ? ' \u2014 Thanksgiving break (no points)' : '');
+    if(breakWeekLabels.indexOf(w) !== -1){ opt.disabled = true; opt.style.color = '#999'; }
     weekSelect.appendChild(opt);
   });
   // Every time a class is opened, start on THIS week (the server works it out from today's date).
   // A teacher who switched to an earlier week to fix something is back on this week next time.
-  currentWeek = thisWeek || currentWeekLabels[0];
+  currentWeek = thisWeek || currentWeekLabels.filter(function(w){ return breakWeekLabels.indexOf(w) === -1; })[0] || currentWeekLabels[0];
   weekSelect.value = currentWeek;
   weekSelect.onchange = function(){
     if(saDirty().length && !confirm('You have points typed that are not saved yet. Switch weeks and lose them?')){ weekSelect.value = currentWeek; return; }
@@ -1718,9 +1727,10 @@ function loadStudentHistory(student, histGrid){
   // Real per-week history, rendered straight from the roster data already
   // loaded when this class was opened - no extra network call needed.
   let html = '<table><tr>';
-  currentWeekLabels.forEach(function(label){ html += '<th>' + label.replace('-Wk','&#8209;') + '</th>'; });
+  currentWeekLabels.forEach(function(label){ const b = breakWeekLabels.indexOf(label) !== -1; html += '<th' + (b ? ' style="background:#ececec;color:#999;" title="Thanksgiving break"' : '') + '>' + label.replace('-Wk','&#8209;') + '</th>'; });
   html += '</tr><tr>';
-  (student.weeks || []).forEach(function(v){
+  (student.weeks || []).forEach(function(v, i){
+    if(breakWeekLabels.indexOf(currentWeekLabels[i]) !== -1){ html += '<td style="background:#ececec;color:#999;font-style:italic;">break</td>'; return; }
     html += '<td>' + (v === null || v === undefined ? '&ndash;' : v) + '</td>';
   });
   html += '</tr></table>';
@@ -1951,7 +1961,7 @@ document.getElementById('submitCodeChangeBtn').onclick = function(){
   });
 };
 
-document.getElementById('buildTag').textContent = 'v76g-ssid';
+document.getElementById('buildTag').textContent = 'v76h-break';
 // ===================== v107: PREV (points from earlier semesters) - view and change with a warning =====================
 // pvBox(student, tab, { canEdit, onSaved(res) }) -> an element for the student's card/row.
 function pvFmt(v){ return v === null || v === undefined || v === '' ? '—' : String(Math.round(Number(v) * 100) / 100); }
@@ -2435,15 +2445,17 @@ function prSnapshot(st, pack){
   if(!s.hasTranscript) h += '<div class="empty">No transcript on file yet &mdash; credits and the A&ndash;G boxes fill in once it is uploaded.</div>';
   const n = (s.weekLabels || []).length, cw = s.currentWeek || 0;
   h += '<div class="sn-wrap"><table class="sn-t"><tr><th class="cls">Class</th><th class="c">A&ndash;G</th><th class="n">Prev</th>';
-  for(let k = 1; k <= n; k++) h += '<th class="w' + (k === cw ? ' cur' : '') + '">' + k + '</th>';
+  const sbrk = function(k){ return (s.breakWeeks || []).indexOf(k) !== -1; };   // v208
+  for(let k = 1; k <= n; k++) h += '<th class="w' + (k === cw ? ' cur' : '') + (sbrk(k) ? ' brk' : '') + '">' + k + '</th>';
   h += '<th class="n">Total</th><th class="c">Gr</th></tr>';
   (s.classes || []).forEach(function(c){
     h += '<tr' + (c.grade ? ' class="done"' : '') + '><td class="cls">' + prE(c.course) + '</td><td class="c">' + prE(c.letter) + '</td><td class="n">' + (c.prev ? prNum(c.prev) : '') + '</td>' +
-      c.weeks.map(function(v, i){ return '<td class="w' + (i + 1 === cw ? ' cur' : '') + '">' + (v === null ? '' : prNum(v)) + '</td>'; }).join('') +
+      c.weeks.map(function(v, i){ return '<td class="w' + (i + 1 === cw ? ' cur' : '') + (sbrk(i + 1) ? ' brk' : '') + '">' + (v === null || sbrk(i + 1) ? '' : prNum(v)) + '</td>'; }).join('') +
       '<td class="n"><b>' + prNum(c.total) + '</b></td><td class="c">' + prE(c.grade || '') + '</td></tr>';
   });
   h += '<tr class="wk"><td class="cls">Weekly points earned</td><td></td><td></td>' + (s.weekTotals || []).map(function(v, i){
     const tag = v === null ? '' : v >= s.honorMin ? '<i class="hon">H</i>' : v < s.probationBelow ? '<i class="prob">P</i>' : '';
+    if(sbrk(i + 1)) return '<td class="w brk">&ndash;</td>';
     return '<td class="w' + (i + 1 === cw ? ' cur' : '') + '">' + (v === null ? '' : prNum(v)) + tag + '</td>'; }).join('') + '<td></td><td></td></tr></table></div>';
   h += '<div class="sn-key">H = Honor Roll week (' + s.honorMin + '+ points) &middot; P = probation week (under ' + s.probationBelow + ') &middot; each class is complete at 75 points &middot; Prev = points carried in from earlier</div>';
   const reqs = {}; (s.reqs || []).forEach(function(r){ reqs[r.category] = r; });
