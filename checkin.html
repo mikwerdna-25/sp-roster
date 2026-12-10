@@ -205,7 +205,7 @@
 
 <div class="sheet">
   <div class="school">Stoney Point High School<br>Daily Check-In</div>
-  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v20-wildcash</div>
+  <div style="text-align:center; font-size:0.65rem; color:var(--muted); margin-top:-14px; margin-bottom:14px;">v21-wc10</div>
 
   <div class="state active" id="loadingState">
     <div class="spinner"></div>
@@ -543,7 +543,7 @@ function startWith(urlFirst, urlLast){
 }
 
 
-// v20: Wild Cash - 5 school days in a row = 100, +5 for each of those days checked in before 9:20
+// v21: Wild Cash - 5 school days in a row = 100, +10 for each of those days checked in before 9:20
 function renderWildCash(w){
   var box = document.getElementById('wcBox');
   if(!box) return;
@@ -551,7 +551,7 @@ function renderWildCash(w){
   var bank = typeof w.balance === 'number' ? '<div class="wc-s">Your Wild Cash bank: <b>' + w.balance + '</b></div>' : '';
   box.className = 'wc-box';
   if(w.startsOn){
-    box.innerHTML = '<div class="wc-h">Wild Cash</div><div class="wc-s"><b>Starts Monday, December 7!</b> Check in 5 school days in a row = <b>100 Wild Cash</b>, plus <b>5 more</b> for each of those days you check in before 9:20.</div>';
+    box.innerHTML = '<div class="wc-h">Wild Cash</div><div class="wc-s"><b>Starts Monday, December 7!</b> Check in 5 school days in a row = <b>100 Wild Cash</b>, plus <b>10 more</b> for each of those days you check in before 9:20 (up to 150).</div>';
   } else if(w.earned){
     box.className = 'wc-box wc-earned';
     box.innerHTML = '<div class="wc-h">Wild Cash</div><div class="wc-big">+' + w.earned + ' Wild Cash!</div><div class="wc-s">5 days in a row' + (w.onTimeDays ? ' &middot; ' + w.onTimeDays + ' on time (+' + (w.onTimeDays * 5) + ')' : '') + '. Keep it going for the next 100.</div>' + bank;
@@ -559,7 +559,7 @@ function renderWildCash(w){
     var day = (w.streak || 0) % 5, dots = '';
     for(var i = 0; i < 5; i++) dots += '<span' + (i < day ? ' class="on"' : '') + '></span>';
     box.innerHTML = '<div class="wc-h">Wild Cash</div><div class="wc-s"><b>Day ' + day + ' of 5</b> &mdash; ' + (5 - day) + ' more school day' + (5 - day === 1 ? '' : 's') + ' in a row for <b>100 Wild Cash</b>' +
-      (w.onTimeToday === true ? ' &middot; on time today (+5)' : w.onTimeToday === false ? ' &middot; check in before 9:20 for +5' : '') + '</div><div class="wc-dots">' + dots + '</div>' + bank;
+      (w.onTimeToday === true ? ' &middot; on time today (+10)' : w.onTimeToday === false ? ' &middot; check in before 9:20 for +10' : '') + '</div><div class="wc-dots">' + dots + '</div>' + bank;
   }
   box.style.display = 'block';
 }
