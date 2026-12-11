@@ -186,7 +186,8 @@
   @media (min-width:760px){ .m-tools{ grid-template-columns:repeat(4, minmax(0,1fr)); } }
   .class-row.all-students{ font-weight:700; background:var(--paper); border-style:dashed; }
   .student-course{ font-size:0.78rem; color:var(--muted); margin:-2px 0 6px; }
-  .dbl-flag{ display:inline-block; font-size:0.74rem; font-weight:700; color:#6b4a00; background:#fff3cf; border:1px solid #f0d27a; border-radius:6px; padding:2px 7px; margin:0 0 6px; }
+  .ng-flag{ margin-top:6px; font-size:13px; color:#6b5a1a; background:#fbf6e3; border-radius:6px; padding:6px 10px; }
+.dbl-flag{ display:inline-block; font-size:0.74rem; font-weight:700; color:#6b4a00; background:#fff3cf; border:1px solid #f0d27a; border-radius:6px; padding:2px 7px; margin:0 0 6px; }
   .pts-due{ background:#fff3cf; border:1px solid #e6c35c; color:#5a4100; border-radius:10px; padding:10px 12px; margin:10px 0 4px; font-size:0.88rem; }
   .pts-due.past{ background:#fde8e5; border-color:#e39a8f; color:#7a2318; }
   .pts-due.done{ background:#e6f4ea; border-color:#9fd0ab; color:#1d5a2c; }
@@ -1473,7 +1474,7 @@ function renderStudentList(students){
     const input = document.createElement('input');
     input.type = 'number';
     input.placeholder = currentWeek;
-    if(!s.grade) entryInputs.push(input);
+    if(!s.grade && !s.noGrade) entryInputs.push(input);
     input.dataset.saved = '';
     input.addEventListener('input', function(){ card.classList.toggle('unsaved', input.value !== '' && input.value !== input.dataset.saved); saUpdate(); });
     input.addEventListener('keydown', function(ev){
@@ -1528,7 +1529,9 @@ function renderStudentList(students){
     entryRow.appendChild(saveBtn);
     entryRow.appendChild(status);
     const saRow = { s: s, input: input, status: status, card: card, setTotal: function(t){ total.textContent = totalText(t); s.total = t; }, hist: function(){ return histGrid; } };
-    if(!s.grade){ saRows.push(saRow); card.appendChild(entryRow); }
+    if(s.noGrade && !s.grade){                            // v76k: sits in this class with no grade and no points
+      const ng = document.createElement('div'); ng.className = 'ng-flag'; ng.textContent = 'No grade, no points \u2014 nothing to enter for this student'; card.appendChild(ng);
+    } else if(!s.grade){ saRows.push(saRow); card.appendChild(entryRow); }
     const moveToDone = function(){                         // v134: just graded -> into Completed, link to the completion form stays visible
       if(entryRow.parentNode) entryRow.remove();
       saRows = saRows.filter(function(x){ return x !== saRow; }); saUpdate();
@@ -1703,7 +1706,7 @@ function renderStudentList(students){
     gradeForm.appendChild(undoBtn);
     gradeForm.appendChild(gradeStatus);
     gradeRow.appendChild(gradeToggle);
-    if(!isAdv){ card.appendChild(gradeRow); card.appendChild(gradeForm); }
+    if(!isAdv && !(s.noGrade && !s.grade)){ card.appendChild(gradeRow); card.appendChild(gradeForm); }
 
     (s.grade ? doneBox : list).appendChild(card);
   });
@@ -1961,7 +1964,7 @@ document.getElementById('submitCodeChangeBtn').onclick = function(){
   });
 };
 
-document.getElementById('buildTag').textContent = 'v76j-az';
+document.getElementById('buildTag').textContent = 'v76k-ng';
 // ===================== v107: PREV (points from earlier semesters) - view and change with a warning =====================
 // pvBox(student, tab, { canEdit, onSaved(res) }) -> an element for the student's card/row.
 function pvFmt(v){ return v === null || v === undefined || v === '' ? '—' : String(Math.round(Number(v) * 100) / 100); }
@@ -2228,7 +2231,7 @@ function prSchedule(st, pack, opt){
     h += '<table><tr><th>Period</th><th>Time</th><th>Course</th><th>Teacher</th><th>Room</th><th class="n">Points</th></tr>' + rows.map(function(c){
       if(c.gap) return '<tr class="sch-gap"><td class="per">' + prE(c.periodLabel) + '</td><td class="tm">' + prE(c.time) + '</td><td colspan="4"><span class="sch-none">No class</span><button type="button" class="i1-mv rw-only" data-sadd="' + prE(c.period) + '">+ Add a class</button></td></tr>';
       return '<tr><td class="per">' + prE(c.periodLabel || c.period) + '</td><td class="tm">' + prE(c.time) + '</td><td>' + prE(c.course) +
-        (c.doubleBlock ? '<span class="tag">Double block</span>' : '') + (c.notInMisis ? '<span class="tag">Pending MiSiS</span>' : '') + (c.extended ? '<span class="tag">Outside school day</span>' : '') + (c.noCredit ? '<span class="tag">No credit</span>' : '') +
+        (c.doubleBlock ? '<span class="tag">Double block</span>' : '') + (c.notInMisis ? '<span class="tag">Pending MiSiS</span>' : '') + (c.extended ? '<span class="tag">Outside school day</span>' : '') + (c.noGrade ? '<span class="tag">No grade, no points</span>' : c.noCredit ? '<span class="tag">No credit</span>' : '') +
         (edit && c.tab && !c.advisory ? '<button type="button" class="i1-mv rw-only" data-schg="' + prE(c.tab) + '">Change</button>' : '') + '</td>' +
         '<td>' + prE(c.teacher) + '</td><td>' + prE(c.room) + '</td><td class="n">' + (c.advisory ? prNum(c.total) + ' to C&amp;C' : prNum(c.total) + ' / 75') + '</td></tr>';
     }).join('') + '</table>';
@@ -2380,7 +2383,7 @@ function prIgp(st, pack, opt){
           (opt.canMove && r.key && r.moved ? '<button type="button" class="i1-mv rw-only" data-mv="' + prE(r.key) + '">Undo move</button>' : '') + '</td><td class="c">' + prE(r.mark) + '</td><td class="tm">' + prE(r.term || r.termEnd) + '</td></tr>'; }).join('')
         : '<tr><td colspan="3" class="muted">None</td></tr>') + '</table><div class="sub" style="padding:2px 5px;">Not counted for credit and not printed. A course passed later drops off.</div></div>' : '') +
     '<div class="i1-box"><div class="i1-h"><span>In progress at Stoney Point</span></div><table><tr><th>Per</th><th>Course</th><th class="n">Pts</th></tr>' + (ip.length ? ip.map(function(c){
-      return '<tr><td class="tm">' + prE(String(c.period || '').replace(/^P0?/, '')) + '</td><td>' + prE(c.course) + (c.noCredit ? ' <span class="ncr">no credit</span>' : '') +
+      return '<tr><td class="tm">' + prE(String(c.period || '').replace(/^P0?/, '')) + '</td><td>' + prE(c.course) + (c.noGrade ? ' <span class="ncr">no grade, no points</span>' : c.noCredit ? ' <span class="ncr">no credit</span>' : '') +
         (opt.screen && opt.canMove && opt.onNoCredit && c.cc && c.tab ? '<button type="button" class="i1-mv rw-only" data-ncc="' + prE(c.tab) + '" data-on="' + (c.noCredit ? '' : 'yes') + '">' + (c.noCredit ? 'Make it for credit' : 'Not for credit') + '</button>' : '') +   // v147
         '</td><td class="n">' + (c.advisory ? prNum(c.total) + '*' : prNum(c.total)) + '</td></tr>'; }).join('') : '<tr><td colspan="3" class="muted">None</td></tr>') + '</table></div>' +
     (doneHere.length ? '<div class="i1-box"><div class="i1-h"><span>Completed here this term</span></div><table>' + doneHere.map(function(c){
