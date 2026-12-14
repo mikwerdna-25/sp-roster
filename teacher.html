@@ -1964,7 +1964,7 @@ document.getElementById('submitCodeChangeBtn').onclick = function(){
   });
 };
 
-document.getElementById('buildTag').textContent = 'v76k-ng';
+document.getElementById('buildTag').textContent = 'v76l-cm';
 // ===================== v107: PREV (points from earlier semesters) - view and change with a warning =====================
 // pvBox(student, tab, { canEdit, onSaved(res) }) -> an element for the student's card/row.
 function pvFmt(v){ return v === null || v === undefined || v === '' ? '—' : String(Math.round(Number(v) * 100) / 100); }
@@ -2338,7 +2338,7 @@ function prIgp(st, pack, opt){
     // v118: validation (C or better in a higher course) and IEP waivers meet a line without credits (REF-103912)
     (cat.validated || []).forEach(function(v){ rows.push('<tr class="valrow"><td>' + prE(v.name) + '<div class="sub">Validated by ' + prE(v.by) + ' &ndash; no credits' + (opt.screen && v.reason ? ' &ndash; ' + prE(v.reason) : '') + '</div>' +
       (opt.canMove && v.manual ? '<button type="button" class="i1-mv rw-only" data-vu="' + prE(v.manual) + '">Undo validation</button>' : '') + '</td><td class="n">&ndash;</td><td class="c">V</td></tr>'); });
-    (cat.substituted || []).forEach(function(v){ rows.push('<tr class="valrow"><td>' + prE(v.name) + '<div class="sub">Substituted by ' + prE(v.by) + ' &ndash; English substitution' + (opt.screen && v.counselor ? ' (' + prE(v.counselor) + ', ' + prE(v.when) + (v.reason ? ' &ndash; ' + prE(v.reason) : '') + ')' : '') + '</div>' +
+    (cat.substituted || []).forEach(function(v){ rows.push('<tr class="valrow"><td>' + prE(v.name) + '<div class="sub">' + (name === 'English' ? 'Substituted by ' + prE(v.by) + ' &ndash; English substitution' : 'Cleared in MiSiS by ' + prE(v.by)) + (opt.screen && v.counselor ? ' (' + prE(v.counselor) + ', ' + prE(v.when) + (v.reason ? ' &ndash; ' + prE(v.reason) : '') + ')' : '') + '</div>' +
       (opt.canMove && v.manual ? '<button type="button" class="i1-mv rw-only" data-vu="' + prE(v.manual) + '">Undo substitution</button>' : '') + '</td><td class="n">&ndash;</td><td class="c">S</td></tr>'); });   // v135
     (cat.waived || []).forEach(function(v){ rows.push('<tr class="valrow"><td>' + prE(v.name) + '<div class="sub">' + prE(v.by) + ' &ndash; no credits</div></td><td class="n">&ndash;</td><td class="c">W</td></tr>'); });
     // v118: courses still required go right in the box, with Cr and Mark left blank
