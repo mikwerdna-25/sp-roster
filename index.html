@@ -928,6 +928,10 @@
         <option value="12">Grade 12</option>
       </select>
       <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
+        <label style="font-size:0.76rem; color:#cfd6e4;">Student ID:</label>
+        <input type="text" id="profileStudentIdInput" placeholder="e.g. 123456A789" autocomplete="off" style="width:130px;padding:4px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.1);color:#fff;font-family:inherit;font-size:0.78rem;text-transform:uppercase;">
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; margin-top:8px;">
         <label style="font-size:0.76rem; color:#cfd6e4;">Enrolled:</label>
         <input type="date" id="profileEnrollmentInput" style="padding:4px 6px;border-radius:4px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.1);color:#fff;font-family:inherit;font-size:0.78rem;">
         <span id="profileEnrollmentUnknown" style="font-size:0.72rem; color:#9fb0cc; display:none;">not recorded &mdash; no restriction on backdating attendance</span>
@@ -1084,6 +1088,10 @@
       Leave blank if you haven't set up SYNC_SECRET in Apps Script. If you have, this must match it exactly or syncing will fail.
     </div>
 
+    <label>Student IDs (matches check-ins by ID instead of by name)</label>
+    <button id="settingsLoadIds" style="padding:8px 12px;border:none;border-radius:3px;background:var(--navy);color:#fff;font-weight:700;cursor:pointer;">Get Student IDs from STS</button>
+    <div id="settingsIdsStatus" style="font-size:0.72rem;color:var(--muted);margin:4px 0 14px;"></div>
+
     <label style="display:flex; align-items:flex-start; gap:8px; margin:10px 0 4px;">
       <input type="checkbox" id="autoSyncToggle" style="margin-top:2px;">
       <span>🔁 Auto-sync check-ins every 5 minutes, for today only, while this app is open on screen</span>
@@ -1164,7 +1172,7 @@
 <input type="file" id="photoInput" accept="image/*" style="display:none;">
 
 <script>
-const APP_BUILD = 'build-38-nim-teacher';
+const APP_BUILD = 'build-39-ids';
 const GRADE_COLORS = {9:'g9',10:'g10',11:'g11',12:'g12'};
 const AVATAR_HUES = ['#5b7a9d','#6f8f5b','#b8862f','#a34b3f','#7a6a9d','#4a8f8f'];
 
@@ -1194,6 +1202,7 @@ function ensureProfileFields(s){
   if(!s.attendanceNoCheckin || typeof s.attendanceNoCheckin !== 'object') s.attendanceNoCheckin = {};
   if(!s.attendanceManual || typeof s.attendanceManual !== 'object') s.attendanceManual = {}; // date -> ISO time you last set it by hand
   if(typeof s.enrollmentDate !== 'string') s.enrollmentDate = null; // null = unknown/no restriction (pre-dates this feature)
+  if(typeof s.studentId !== 'string') s.studentId = ''; // STS / MiSiS Student ID - the sure way to match check-ins
   return s;
 }
 
@@ -1738,6 +1747,7 @@ function openProfileModal(id){
   document.getElementById('profileLastInput').value=s.last;
   document.getElementById('profileGradeInput').value=s.grade;
   document.getElementById('profileEnrollmentInput').value=s.enrollmentDate || '';
+  document.getElementById('profileStudentIdInput').value=s.studentId || '';
   document.getElementById('profileEnrollmentUnknown').style.display = s.enrollmentDate ? 'none' : 'inline';
   document.getElementById('strengthsBox').value=s.strengths;
   document.getElementById('needsBox').value=s.needs;
@@ -1839,6 +1849,13 @@ document.getElementById('profileLastInput').addEventListener('change', async (e)
 document.getElementById('profileGradeInput').addEventListener('change', async (e)=>{
   const s = students.find(x=>x.id===profileTargetId);
   if(s){ s.grade=parseInt(e.target.value,10); await saveOne(s); }
+});
+document.getElementById('profileStudentIdInput').addEventListener('change', async (e)=>{
+  const s = students.find(x=>x.id===profileTargetId); if(!s) return;
+  const v = e.target.value.trim().toUpperCase();
+  const other = v && students.find(x=>x.id!==s.id && String(x.studentId||'').toUpperCase()===v);
+  if(other){ alert(`${other.first} ${other.last} already has Student ID ${v}.`); e.target.value = s.studentId || ''; return; }
+  s.studentId = v; await saveOne(s);
 });
 document.getElementById('profileEnrollmentInput').addEventListener('change', async (e)=>{
   const s = students.find(x=>x.id===profileTargetId);
@@ -2275,6 +2292,7 @@ document.getElementById('settingsBtn').onclick=async ()=>{
   const autoOn = await storeGet('meta:autoSyncEnabled');
   document.getElementById('autoSyncToggle').checked = autoOn === 'true';
   updateAutoSyncStatus();
+  document.getElementById('settingsIdsStatus').textContent = idStatusText();
   settingsOverlay.classList.add('active');
 };
 document.getElementById('settingsCloseBtn').onclick=()=>{ settingsOverlay.classList.remove('active'); };
@@ -2287,6 +2305,37 @@ document.getElementById('settingsSaveSyncSecret').onclick=async ()=>{
   const secret = document.getElementById('settingsSyncSecret').value.trim();
   await storeSet('meta:syncSecret', secret);
   alert(secret ? 'Saved.' : 'Cleared.');
+};
+
+// build-39: fill in each card's Student ID from STS - exact name first, then the same partial-name rule as check-ins
+// (one sure match only). Cards it can't match are listed; type their ID on the student's card.
+function idStatusText(){ const n = students.filter(s=>s.studentId).length; return `${n} of ${students.length} cards have a Student ID.`; }
+document.getElementById('settingsLoadIds').onclick = async ()=>{
+  const st = document.getElementById('settingsIdsStatus');
+  const url = await storeGet('meta:checkinUrl'), secret = await storeGet('meta:syncSecret');
+  if(!url){ st.textContent = 'Save the check-in URL above first.'; return; }
+  st.textContent = 'Getting Student IDs...';
+  try{
+    const params = new URLSearchParams({ mode:'rosterids', _: Date.now() }); if(secret) params.set('secret', secret);
+    const res = await fetch(`${url}?${params}`, { cache:'no-store' }); const data = await res.json();
+    if(!data.success) throw new Error(data.error || 'Not allowed');
+    const list = data.students || [], taken = new Set(students.filter(s=>s.studentId).map(s=>s.studentId.toUpperCase()));
+    const byName = new Map(); list.forEach(x=>{ const k = normalizeName(x.first)+'|'+normalizeName(x.last); byName.set(k, byName.has(k) ? null : x); });
+    let added = 0; const missing = [];
+    for(const s of students){
+      ensureProfileFields(s); if(s.studentId) continue;
+      let hit = byName.get(normalizeName(s.first)+'|'+normalizeName(s.last));
+      if(hit === undefined || hit === null){
+        const cands = list.filter(x=>!taken.has(String(x.id).toUpperCase()) &&
+          (isOrderedSubsequence(tokensOf(s.first), tokensOf(x.first)) || isOrderedSubsequence(tokensOf(x.first), tokensOf(s.first))) &&
+          (isOrderedSubsequence(tokensOf(s.last), tokensOf(x.last)) || isOrderedSubsequence(tokensOf(x.last), tokensOf(s.last))));
+        hit = cands.length === 1 ? cands[0] : null;
+      }
+      if(hit && !taken.has(String(hit.id).toUpperCase())){ s.studentId = String(hit.id).toUpperCase(); taken.add(s.studentId); await saveOne(s); added++; }
+      else missing.push(`${s.first} ${s.last}`);
+    }
+    st.textContent = `Added ${added}. ${idStatusText()}` + (missing.length ? ` No sure match (type the ID on the card): ${missing.join(', ')}` : '');
+  }catch(err){ st.textContent = 'Could not get Student IDs: ' + err.message; }
 };
 
 document.getElementById('autoSyncToggle').addEventListener('change', async (e)=>{
@@ -2354,6 +2403,7 @@ function normalizeName(s){
   return String(s||'')
     .normalize('NFD').replace(/[\u0300-\u036f]/g,'') // strip accents: José -> Jose
     .replace(/[-_]/g,' ') // treat dashes/underscores like spaces: Corona-Villagran -> Corona Villagran
+    .replace(/\./g,' ')   // "S." -> "S" (a middle initial)
     .trim().replace(/\s+/g,' ').toLowerCase();
 }
 function levenshtein(a,b){
@@ -2399,6 +2449,7 @@ function tokenMatches(a,b){
   if(a===b) return true;
   const shorter = a.length<=b.length ? a : b;
   const longer = a.length<=b.length ? b : a;
+  if(shorter.length===1) return longer.length>1 && longer.startsWith(shorter); // an initial: "S" -> "Samuel"
   return shorter.length>=3 && longer.startsWith(shorter);
 }
 function isOrderedSubsequence(smallTokens, bigTokens){
@@ -2451,8 +2502,9 @@ function checkinMs(c){
 }
 
 function matchCheckinsForDate(checkins, date){
-  const byName = new Map();
-  students.forEach(s=>{ ensureProfileFields(s); byName.set(normalizeName(s.first)+'|'+normalizeName(s.last), s); });
+  const byName = new Map(), byId = new Map();
+  students.forEach(s=>{ ensureProfileFields(s); byName.set(normalizeName(s.first)+'|'+normalizeName(s.last), s); if(s.studentId) byId.set(s.studentId.toUpperCase(), s); });
+  const learnedIds = [];
 
   const matchedIds = new Set();
   const matchedStudents = new Map();   // student id -> student
@@ -2477,17 +2529,25 @@ function matchCheckinsForDate(checkins, date){
   }
 
   for(const c of checkins){
-    const key = normalizeName(c.first)+'|'+normalizeName(c.last);
-    let s = byName.get(key);
+    const cid = String(c.studentId||'').trim().toUpperCase();
+    // 1) Student ID - certain, whatever the spelling of the name
+    let s = cid ? byId.get(cid) : null, how = s ? 'id' : '';
+    // 2) the name - but never a roster card that already has a DIFFERENT Student ID
+    const idOk = st => !(cid && st.studentId && st.studentId.toUpperCase() !== cid);
+    if(!s){ const n = byName.get(normalizeName(c.first)+'|'+normalizeName(c.last)); if(n && idOk(n)){ s = n; how = 'name'; } }
     if(!s){
-      const remaining = students.filter(st=>!matchedIds.has(st.id));
+      const remaining = students.filter(st=>!matchedIds.has(st.id) && idOk(st));
       const surnameMatch = findPartialNameMatch(c.first, c.last, remaining);
-      if(surnameMatch){ s = surnameMatch; surnameMatches.push({checkinName:`${c.first} ${c.last}`, matchedName:`${s.first} ${s.last}`}); }
+      if(surnameMatch){ s = surnameMatch; how = 'partial'; surnameMatches.push({checkinName:`${c.first} ${c.last}`, matchedName:`${s.first} ${s.last}`}); }
     }
     if(!s){
-      const remaining = students.filter(st=>!matchedIds.has(st.id));
+      const remaining = students.filter(st=>!matchedIds.has(st.id) && idOk(st));
       const fuzzy = findBestFuzzyMatch(c.first, c.last, remaining);
       if(fuzzy){ s = fuzzy.student; fuzzyMatches.push({checkinName:`${c.first} ${c.last}`, matchedName:`${s.first} ${s.last}`, distance:fuzzy.distance}); }
+    }
+    // learn the Student ID from a sure name match, so next time the ID does the matching
+    if(s && cid && !s.studentId && (how === 'name' || how === 'partial') && !byId.has(cid)){
+      s.studentId = cid; byId.set(cid, s); idsToSave.add(s.id); learnedIds.push(`${s.first} ${s.last}`);
     }
     if(s){
       matchedIds.add(s.id); matchedStudents.set(s.id, s);
